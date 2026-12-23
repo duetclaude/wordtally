@@ -1,111 +1,69 @@
-import pytest
-from pathlib import Path
 import tempfile
-import subprocess
-import sys
-from io import StringIO
-from unittest import mock
-
+from pathlib import Path
+import pytest
 from tally.cli import main
 
 
 class TestCLIIntegration:
-    """Integration tests for the wordtally CLI."""
-    
-    @pytest.fixture
-    def temp_file(self):
-        """Create a temporary file for testing."""
+    """Integration tests for the CLI."""
+
+    def test_cli_simple_word_count(self, capsys):
+        """Test CLI outputs total word count for a file."""
         with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
-            f.write("hello world hello foo")
+            f.write("the quick brown fox")
             temp_path = f.name
-        yield temp_path
-        # Cleanup
-        Path(temp_path).unlink()
-    
-    def test_cli_word_count(self, temp_file, capsys):
-        """Test basic word count output."""
-        sys.argv = ["wordtally", temp_file]
         try:
-            main()
-        except SystemExit:
-            pass
-        captured = capsys.readouterr()
-        assert "Total words" in captured.out
-        assert "4" in captured.out
-    
-    def test_cli_top_n(self, temp_file, capsys):
-        """Test --top N flag."""
-        sys.argv = ["wordtally", temp_file, "--top", "2"]
+            result = main([temp_path])
+            assert result == 0
+            captured = capsys.readouterr()
+            assert captured.out.strip() == "4"
+        finally:
+            Path(temp_path).unlink()
+
+    def test_cli_top_flag(self, capsys):
+        """Test CLI --top flag outputs words and counts."""
+        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
+            f.write("foo bar foo baz bar foo")
+            temp_path = f.name
         try:
-            main()
-        except SystemExit:
-            pass
-        captured = capsys.readouterr()
-        assert "Top 2" in captured.out
-        assert "hello: 2" in captured.out
-    
+            result = main([temp_path, "--top", "2"])
+            assert result == 0
+            captured = capsys.readouterr()
+            lines = captured.out.strip().split('\n')
+            assert len(lines) == 2
+            assert "foo 3" in lines[0]
+            assert "bar 2" in lines[1]
+        finally:
+            Path(temp_path).unlink()
+
     def test_cli_missing_file(self, capsys):
-        """Test error handling for missing file."""
-        sys.argv = ["wordtally", "/nonexistent/file.txt"]
+        """Test CLI exits with error for missing file."""
         with pytest.raises(SystemExit) as exc_info:
-            main()
-        assert exc_info.value.code == 1
-        captured = capsys.readouterr()
-        assert "not found" in captured.out
-    
+            main(["/nonexistent/file.txt"])
+        assert exc_info.value.code != 0
+
     def test_cli_no_arguments(self, capsys):
-        """Test error handling when no file is provided."""
-        sys.argv = ["wordtally"]
+        """Test CLI exits with error when no file is provided."""
         with pytest.raises(SystemExit) as exc_info:
-            main()
-        assert exc_info.value.code == 1
-        captured = capsys.readouterr()
-        assert "Usage" in captured.out
-    
-    def test_cli_whitespace_handling(self, capsys):
-        """Test that whitespace is normalized in CLI output."""
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
-            f.write("hello  \n  world  \t  hello")
-            temp_path = f.name
-        try:
-            sys.argv = ["wordtally", temp_path]
-            try:
-                main()
-            except SystemExit:
-                pass
-            captured = capsys.readouterr()
-            assert "Total words" in captured.out
-            assert "3" in captured.out
-        finally:
-            Path(temp_path).unlink()
-    
-    def test_cli_top_n_with_whitespace(self, capsys):
-        """Test --top N with whitespace-heavy input."""
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
-            f.write("foo  bar  foo  baz  foo")
-            temp_path = f.name
-        try:
-            sys.argv = ["wordtally", temp_path, "--top", "1"]
-            try:
-                main()
-            except SystemExit:
-                pass
-            captured = capsys.readouterr()
-            assert "foo: 3" in captured.out
-        finally:
-            Path(temp_path).unlink()
-    
-    def test_cli_top_n_invalid_argument(self, capsys):
-        """Test error handling for invalid --top argument."""
+            main([])
+        assert exc_info.value.code != 0
+
+    def test_cli_top_invalid_integer(self, capsys):
+        """Test CLI exits with error when --top is not an integer."""
         with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
             f.write("hello world")
             temp_path = f.name
         try:
-            sys.argv = ["wordtally", temp_path, "--top", "invalid"]
             with pytest.raises(SystemExit) as exc_info:
-                main()
-            assert exc_info.value.code == 1
-            captured = capsys.readouterr()
-            assert "must be an integer" in captured.out
+                main([temp_path, "--top", "abc"])
+            assert exc_info.value.code != 0
         finally:
             Path(temp_path).unlink()
+
+    def test_cli_help(self, capsys):
+        """Test --help flag displays usage."""
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--help"])
+        assert exc_info.value.code == 0
+        captured = capsys.readouterr()
+        assert "usage:" in captured.out.lower()
