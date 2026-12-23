@@ -5,7 +5,7 @@ from collections import Counter
 
 def countWords(text: str) -> int:
     """Return the number of words in ``text``."""
-    return len(text.split(" "))
+    return len(text.split())
 
 
 def word_frequencies(text: str) -> Counter[str]:
