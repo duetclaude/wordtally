@@ -1,4 +1,4 @@
-"""wordtally: a tiny command-line tool that counts words in text files."""
+"""wordtally: count words in text."""
 
 from tally.counter import countWords, word_frequencies
 
